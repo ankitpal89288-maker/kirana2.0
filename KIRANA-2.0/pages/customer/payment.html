@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment - Kirana 2.0</title>
+<link rel="stylesheet" href="../../global/global.css">
+<style>
+  :root{--navy:#183153;--cream:#F5EFE3;--soft-white:#FFFEFA;--terracotta:#B85E3C;--charcoal:#252525;--muted:#777;--line:#e0e0e0;--soft-green:#DDF1E3;--sidebar-width:280px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--cream);color:var(--charcoal);display:flex;min-height:100vh;overflow-x:hidden}
+  .sidebar{width:var(--sidebar-width);background:var(--navy);color:var(--soft-white);position:fixed;top:16px;left:16px;bottom:16px;border-radius:20px;display:flex;flex-direction:column;padding:24px 16px;z-index:100}
+  .sidebar-brand{color:inherit;text-decoration:none;margin-bottom:24px}
+  .sidebar-brand h1{font-size:1.1rem;letter-spacing:1px}
+  .sidebar-brand p{font-size:.7rem;opacity:.7}
+  .nav-menu{list-style:none;flex:1;display:flex;flex-direction:column;gap:6px}
+  .nav-link{display:block;color:#c9d3e0;text-decoration:none;padding:10px 12px;border-radius:8px;font-size:.88rem}
+  .nav-link:hover,.nav-link.active{background:rgba(255,255,255,.12);color:#fff}
+  .btn-logout{background:transparent;border:1px solid rgba(255,255,255,.25);color:#fff;padding:10px;border-radius:8px;cursor:pointer}
+  .main-content{flex:1;margin-left:calc(var(--sidebar-width) + 32px);padding:16px 24px 40px 0;display:grid;grid-template-columns:1fr 360px;gap:22px;align-items:start}
+  .card{background:var(--soft-white);border-radius:16px;padding:22px;margin-bottom:18px}
+  .card h3{color:var(--navy);margin-bottom:14px;font-size:1rem}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:.82rem;font-weight:600;margin-bottom:5px}
+  .field input,.field textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;outline:none;font-family:inherit}
+  .pay-opt{display:flex;align-items:center;gap:10px;border:2px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;cursor:pointer}
+  .pay-opt.selected{border-color:var(--navy);background:var(--cream)}
+  .pay-opt input{accent-color:var(--terracotta)}
+  .summary-row{display:flex;justify-content:space-between;font-size:.9rem;margin-bottom:8px}
+  .summary-row.total{font-weight:800;font-size:1.1rem;color:var(--navy);border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+  .btn-pay{width:100%;background:var(--terracotta);color:white;border:none;border-radius:10px;padding:14px;font-weight:800;font-size:1rem;cursor:pointer}
+  .btn-pay:disabled{opacity:.6;cursor:not-allowed}
+  .empty{padding:30px;text-align:center;color:var(--muted)}
+  .toast{position:fixed;bottom:24px;right:24px;background:var(--navy);color:#fff;padding:12px 20px;border-radius:10px;opacity:0;transform:translateY(20px);transition:.3s;z-index:999}
+  .toast.show{opacity:1;transform:translateY(0)}
+  .toast.error{background:#b91c1c}
+  @media(max-width:900px){.main-content{grid-template-columns:1fr;margin-left:0;padding:16px}.sidebar{transform:translateX(-120%);transition:.3s}.sidebar.open{transform:translateX(0)}}
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a href="dashboard.html" class="sidebar-brand"><h1>KIRANA 2.0</h1><p>Apna Kirana, Apno Ka Bharosa</p></a>
+  <ul class="nav-menu">
+    <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
+    <li><a href="categories.html" class="nav-link">Categories</a></li>
+    <li><a href="cart.html" class="nav-link">Cart</a></li>
+    <li><a href="payment.html" class="nav-link active">Payment</a></li>
+    <li><a href="my-orders.html" class="nav-link">My Orders</a></li>
+  </ul>
+  <button class="btn-logout" onclick="KC.logout('../../auth/login.html')">Logout</button>
+</aside>
+
+<main class="main-content">
+  <div>
+    <div class="card">
+      <h3>Delivery Details</h3>
+      <div class="field"><label>Full Name</label><input id="custName" readonly></div>
+      <div class="field"><label>Delivery Address *</label><textarea id="custAddress" rows="2" placeholder="House, street, area, city"></textarea></div>
+      <div class="field"><label>Distance from Shop (km) *</label><input id="distance" type="number" min="0" step="0.5" value="1" oninput="calcTotals()"></div>
+    </div>
+
+    <div class="card">
+      <h3>Payment Method</h3>
+      <label class="pay-opt selected" id="opt-shop"><input type="radio" name="pay" value="Pay at Shop" checked onchange="selectPay('opt-shop')"><div><strong>Pay at Shop</strong><div style="font-size:.75rem;color:var(--muted)">Cash/UPI at pickup</div></div></label>
+      <label class="pay-opt" id="opt-upi"><input type="radio" name="pay" value="UPI" onchange="selectPay('opt-upi')"><div><strong>UPI</strong><div style="font-size:.75rem;color:var(--muted)">Google Pay, PhonePe, Paytm</div></div></label>
+      <label class="pay-opt" id="opt-card"><input type="radio" name="pay" value="Credit/Debit Card" onchange="selectPay('opt-card')"><div><strong>Card</strong><div style="font-size:.75rem;color:var(--muted)">Mock payment — card details store nahi honge</div></div></label>
+      <label class="pay-opt" id="opt-net"><input type="radio" name="pay" value="NetBanking" onchange="selectPay('opt-net')"><div><strong>NetBanking</strong><div style="font-size:.75rem;color:var(--muted)">All major banks</div></div></label>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h3>Order Summary</h3>
+      <div id="summaryItems"></div>
+      <div id="summaryTotals"></div>
+    </div>
+    <button class="btn-pay" id="payBtn" onclick="payNow()">Pay &amp; Place Order</button>
+  </div>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="../../global/global.js"></script>
+<script>
+let cart = [], user = null, session = null, busy = false;
+
+document.addEventListener('DOMContentLoaded', function () {
+  session = KC.getSession();
+  if (!session || session.role !== 'customer') { window.location.href = '../auth/login.html'; return; }
+  cart = KC.getCart();
+  if (!cart.length) { alert('Cart empty hai.'); window.location.href = 'cart.html'; return; }
+  var users = KC.get('kc_users', []) || [];
+  user = users.find(function (u) { return u.id === session.userId; });
+  if (user) {
+    document.getElementById('custName').value = user.name || session.name || 'Customer';
+    document.getElementById('custAddress').value = user.address || '';
+  } else {
+    document.getElementById('custName').value = session.name || 'Customer';
+  }
+  renderSummary();
+  calcTotals();
+});
+
+function selectPay(id) {
+  document.querySelectorAll('.pay-opt').forEach(function (el) { el.classList.remove('selected'); });
+  document.getElementById(id).classList.add('selected');
+}
+
+function subtotal() { return cart.reduce(function (s, i) { return s + i.price * i.quantity; }, 0); }
+function deliveryFee() {
+  var d = parseFloat(document.getElementById('distance').value) || 0;
+  return d <= 1 ? 0 : Math.ceil(d - 1) * 10;
+}
+function total() { return subtotal() + deliveryFee(); }
+
+function renderSummary() {
+  document.getElementById('summaryItems').innerHTML = cart.map(function (i) {
+    return '<div class="summary-row"><span>' + KC.escapeHTML(i.name) + ' × ' + i.quantity + '</span><span>' + KC.formatINR(i.price * i.quantity) + '</span></div>';
+  }).join('');
+}
+function calcTotals() {
+  document.getElementById('summaryTotals').innerHTML =
+    '<div class="summary-row"><span>Subtotal</span><span>' + KC.formatINR(subtotal()) + '</span></div>' +
+    '<div class="summary-row"><span>Delivery Fee</span><span>' + KC.formatINR(deliveryFee()) + '</span></div>' +
+    '<div class="summary-row total"><span>Total to Pay</span><span>' + KC.formatINR(total()) + '</span></div>';
+}
+
+function payNow() {
+  if (busy) return;
+  var address = document.getElementById('custAddress').value.trim();
+  if (!address) { showToast('Delivery address zaroori hai.', true); return; }
+  var payMethod = document.querySelector('input[name="pay"]:checked').value;
+
+  var products = KC.getProducts();
+  var stockOk = true, badItem = null;
+  cart.forEach(function (item) {
+    var p = products.find(function (x) { return x.id === item.productId; });
+    if (!p || p.stock < item.quantity) { stockOk = false; badItem = item.name; }
+  });
+  if (!stockOk) { showToast('Stock kam hai: ' + (badItem || 'item'), true); return; }
+
+  busy = true;
+  document.getElementById('payBtn').disabled = true;
+  document.getElementById('payBtn').textContent = 'Processing...';
+
+  setTimeout(function () {
+    var orders = KC.getOrders();
+    var grouped = {};
+    cart.forEach(function (i) { if (!grouped[i.shopId]) grouped[i.shopId] = []; grouped[i.shopId].push(i); });
+
+    var orderIds = [];
+    Object.keys(grouped).forEach(function (shopId) {
+      var items = grouped[shopId];
+      var sub = items.reduce(function (s, i) { return s + i.price * i.quantity; }, 0);
+      var orderId = 'ORD-' + Date.now().toString().slice(-6) + Math.floor(Math.random() * 90 + 10);
+      orderIds.push(orderId);
+      orders.push({
+        id: orderId,
+        customerId: session.userId,
+        customerName: user ? user.name : (session.name || 'Customer'),
+        customerPhone: user ? (user.phone || '') : '',
+        shopId: shopId,
+        items: items,
+        address: address,
+        distance: parseFloat(document.getElementById('distance').value) || 0,
+        subtotal: sub,
+        deliveryFee: deliveryFee(),
+        contribution: 0,
+        total: sub + deliveryFee(),
+        paymentMethod: payMethod,
+        paymentStatus: payMethod === 'Pay at Shop' ? 'pending' : 'paid',
+        status: 'pending',
+        date: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      });
+      items.forEach(function (item) {
+        var p = products.find(function (x) { return x.id === item.productId; });
+        if (p) p.stock = Math.max(0, p.stock - item.quantity);
+      });
+    });
+
+    KC.saveOrders(orders);
+    KC.saveProducts(products);
+    KC.saveCart([]);
+    if (typeof KC.updateCartBadge === 'function') KC.updateCartBadge('cartCount');
+    showToast('Payment successful — order place ho gaya');
+    setTimeout(function () {
+      window.location.href = 'order-confirmation.html?ids=' + orderIds.join(',');
+    }, 800);
+  }, 700);
+}
+
+function showToast(msg, isError) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isError ? ' error' : '');
+  clearTimeout(t._t);
+  t._t = setTimeout(function () { t.className = 'toast'; }, 2500);
+}
+</script>
+</body>
+</html>

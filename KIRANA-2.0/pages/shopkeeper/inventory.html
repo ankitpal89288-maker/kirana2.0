@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventory - Kirana 2.0 Shopkeeper</title>
+<link rel="stylesheet" href="../../global/global.css">
+<style>
+  :root{--navy:#183153;--cream:#F5EFE3;--soft-white:#FFFEFA;--terracotta:#B85E3C;--charcoal:#252525;--muted:#777;--line:#e0e0e0;--soft-green:#DDF1E3;--light-red:#F8DEDA;--sidebar-width:280px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--cream);color:var(--charcoal);display:flex;min-height:100vh;overflow-x:hidden}
+  .sidebar{width:var(--sidebar-width);background:var(--navy);color:var(--soft-white);position:fixed;top:16px;left:16px;bottom:16px;border-radius:20px;display:flex;flex-direction:column;padding:24px 16px;z-index:100}
+  .sidebar-brand{color:inherit;text-decoration:none;margin-bottom:24px}
+  .sidebar-brand h1{font-size:1.1rem;letter-spacing:1px}
+  .sidebar-brand p{font-size:.7rem;opacity:.7}
+  .nav-menu{list-style:none;flex:1;display:flex;flex-direction:column;gap:6px}
+  .nav-link{display:block;color:#c9d3e0;text-decoration:none;padding:10px 12px;border-radius:8px;font-size:.88rem}
+  .nav-link:hover,.nav-link.active{background:rgba(255,255,255,.12);color:#fff}
+  .btn-logout{background:transparent;border:1px solid rgba(255,255,255,.25);color:#fff;padding:10px;border-radius:8px;cursor:pointer}
+  .main-content{flex:1;margin-left:calc(var(--sidebar-width) + 32px);padding:16px 24px 40px 0}
+  .topbar{display:flex;align-items:center;gap:14px;margin-bottom:20px;flex-wrap:wrap}
+  .topbar h1{font-size:1.15rem;color:var(--navy)}
+  .search-box{flex:1;min-width:220px}
+  .search-box input{padding:10px 14px;border:1px solid var(--line);border-radius:999px;width:100%;outline:none;background:var(--soft-white)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:20px}
+  .stat{background:var(--soft-white);border-radius:12px;padding:16px}
+  .stat h3{font-size:1.5rem;color:var(--navy)}
+  .stat p{font-size:.78rem;color:var(--muted)}
+  .table-card{background:var(--soft-white);border-radius:16px;padding:18px;overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:.85rem}
+  th{text-align:left;padding:10px;color:var(--muted);border-bottom:1px solid var(--line);font-size:.78rem;text-transform:uppercase}
+  td{padding:12px 10px;border-bottom:1px solid #f0f0f0;vertical-align:middle}
+  .stock-input{width:70px;padding:6px;border:1px solid var(--line);border-radius:6px;text-align:center}
+  .btn-save{background:var(--navy);color:#fff;border:none;padding:6px 10px;border-radius:6px;font-size:.75rem;cursor:pointer;font-weight:700}
+  .low{color:#b91c1c;font-weight:700}
+  .ok{color:#166534;font-weight:700}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  .toast{position:fixed;bottom:24px;right:24px;background:var(--navy);color:#fff;padding:12px 20px;border-radius:10px;opacity:0;transform:translateY(20px);transition:.3s;z-index:999}
+  .toast.show{opacity:1;transform:translateY(0)}
+  @media(max-width:900px){.main-content{margin-left:0;padding:16px}.sidebar{transform:translateX(-120%);transition:.3s}.sidebar.open{transform:translateX(0)}}
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a href="dashboard.html" class="sidebar-brand"><h1>KIRANA 2.0</h1><p>Shopkeeper Portal</p></a>
+  <ul class="nav-menu">
+    <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
+    <li><a href="order.html" class="nav-link">Orders</a></li>
+    <li><a href="products.html" class="nav-link">Products</a></li>
+    <li><a href="inventory.html" class="nav-link active">Inventory</a></li>
+    <li><a href="khata.html" class="nav-link">Khata</a></li>
+  </ul>
+  <button class="btn-logout" onclick="KC.logout('../../auth/login.html')">Logout</button>
+</aside>
+
+<main class="main-content">
+  <div class="topbar">
+    <h1>Inventory Management</h1>
+    <div class="search-box"><input id="searchInput" placeholder="Search product..." oninput="render()"></div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="table-card">
+    <table>
+      <thead>
+        <tr><th>Product</th><th>Category</th><th>SKU</th><th>Price</th><th>Stock</th><th>Status</th><th>Update</th></tr>
+      </thead>
+      <tbody id="invBody"></tbody>
+    </table>
+  </div>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="../../global/global.js"></script>
+<script>
+var session = null;
+var myProducts = [];
+
+document.addEventListener('DOMContentLoaded', function () {
+  session = KC.getSession();
+  if (!session || session.role !== 'shopkeeper') {
+    window.location.href = '../auth/login.html';
+    return;
+  }
+  refresh();
+});
+
+function currentShopId() { return session.shopId || session.userId; }
+
+function refresh() {
+  myProducts = KC.getShopProducts(currentShopId());
+  renderStats();
+  render();
+}
+
+function renderStats() {
+  var total = myProducts.length;
+  var low = myProducts.filter(function (p) { return Number(p.stock) > 0 && Number(p.stock) <= 5; }).length;
+  var out = myProducts.filter(function (p) { return Number(p.stock) <= 0; }).length;
+  var value = myProducts.reduce(function (s, p) { return s + (Number(p.price) || 0) * (Number(p.stock) || 0); }, 0);
+  document.getElementById('stats').innerHTML =
+    '<div class="stat"><h3>' + total + '</h3><p>Total Products</p></div>' +
+    '<div class="stat"><h3>' + low + '</h3><p>Low Stock (≤5)</p></div>' +
+    '<div class="stat"><h3>' + out + '</h3><p>Out of Stock</p></div>' +
+    '<div class="stat"><h3>' + KC.formatINR(value) + '</h3><p>Inventory Value</p></div>';
+}
+
+function render() {
+  var q = (document.getElementById('searchInput').value || '').toLowerCase();
+  var list = myProducts.filter(function (p) {
+    return !q || (p.name || '').toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q);
+  });
+  var body = document.getElementById('invBody');
+  if (!list.length) {
+    body.innerHTML = '<tr><td colspan="7"><div class="empty">Koi product nahi mila. Pehle Products page se product add karo.</div></td></tr>';
+    return;
+  }
+  body.innerHTML = list.map(function (p) {
+    var s = Number(p.stock) || 0;
+    var statusClass = s <= 0 ? 'low' : (s <= 5 ? 'low' : 'ok');
+    var statusText = s <= 0 ? 'Out of stock' : (s <= 5 ? 'Low stock' : 'In stock');
+    return '<tr>' +
+      '<td><strong>' + KC.escapeHTML(p.name) + '</strong></td>' +
+      '<td>' + KC.escapeHTML(p.category || '-') + '</td>' +
+      '<td>' + KC.escapeHTML(p.sku || '-') + '</td>' +
+      '<td>' + KC.formatINR(p.price || 0) + '</td>' +
+      '<td>' + s + '</td>' +
+      '<td class="' + statusClass + '">' + statusText + '</td>' +
+      '<td><input id="stock_' + p.id + '" class="stock-input" type="number" min="0" value="' + s + '"> ' +
+      '<button class="btn-save" onclick="updateStock(\'' + p.id + '\')">Save</button></td>' +
+    '</tr>';
+  }).join('');
+}
+
+function updateStock(productId) {
+  var input = document.getElementById('stock_' + productId);
+  if (!input) return;
+  var newStock = parseInt(input.value, 10);
+  if (isNaN(newStock) || newStock < 0) { showToast('Valid stock daalo'); return; }
+
+  var all = KC.getProducts();
+  var p = all.find(function (x) { return x.id === productId; });
+  if (!p) return;
+  p.stock = newStock;
+  p.updatedAt = new Date().toISOString();
+  KC.saveProducts(all);
+  showToast('Stock update ho gaya: ' + p.name);
+  refresh();
+}
+
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show';
+  clearTimeout(t._t);
+  t._t = setTimeout(function () { t.className = 'toast'; }, 2200);
+}
+</script>
+</body>
+</html>

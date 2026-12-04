@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Categories - Kirana 2.0</title>
+<link rel="stylesheet" href="../../global/global.css">
+<style>
+  :root{--navy:#183153;--cream:#F5EFE3;--soft-white:#FFFEFA;--terracotta:#B85E3C;--charcoal:#252525;--muted:#777;--line:#e0e0e0;--gold:#EAB308;--soft-green:#DDF1E3;--sidebar-width:280px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--cream);color:var(--charcoal);display:flex;min-height:100vh;overflow-x:hidden}
+  .sidebar{width:var(--sidebar-width);background:var(--navy);color:var(--soft-white);position:fixed;top:16px;left:16px;bottom:16px;border-radius:20px;display:flex;flex-direction:column;padding:24px 16px;z-index:100}
+  .sidebar-brand{color:inherit;text-decoration:none;margin-bottom:24px}
+  .sidebar-brand h1{font-size:1.1rem;letter-spacing:1px}
+  .sidebar-brand p{font-size:.7rem;opacity:.7}
+  .nav-menu{list-style:none;flex:1;display:flex;flex-direction:column;gap:6px}
+  .nav-link{display:block;color:#c9d3e0;text-decoration:none;padding:10px 12px;border-radius:8px;font-size:.88rem}
+  .nav-link:hover,.nav-link.active{background:rgba(255,255,255,.12);color:#fff}
+  .btn-logout{background:transparent;border:1px solid rgba(255,255,255,.25);color:#fff;padding:10px;border-radius:8px;cursor:pointer}
+  .main-content{flex:1;margin-left:calc(var(--sidebar-width) + 32px);padding:16px 24px 40px 0}
+  .topbar{display:flex;align-items:center;gap:16px;margin-bottom:20px;background:var(--soft-white);padding:12px 20px;border-radius:50px}
+  .topbar h1{font-size:1.15rem;color:var(--navy);white-space:nowrap}
+  .search-box{flex:1}
+  .search-box input{width:100%;padding:10px 16px;border:1px solid var(--line);border-radius:999px;background:var(--cream);outline:none}
+  .category-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-bottom:22px}
+  .cat-card{background:var(--soft-white);border-radius:14px;padding:16px 12px;text-align:center;cursor:pointer;border:2px solid transparent;transition:.2s}
+  .cat-card.active,.cat-card:hover{border-color:var(--terracotta);transform:translateY(-2px)}
+  .cat-card .emoji{font-size:1.9rem;margin-bottom:6px}
+  .cat-card strong{font-size:.85rem;color:var(--navy)}
+  .product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+  .product-card{background:var(--soft-white);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px}
+  .product-card .img{font-size:2.4rem;text-align:center;background:var(--cream);border-radius:10px;padding:14px}
+  .product-card h4{font-size:.92rem;color:var(--navy)}
+  .product-card .price{font-weight:800;color:var(--terracotta);font-size:.95rem}
+  .btn-add{background:var(--navy);color:white;border:none;border-radius:8px;padding:9px;font-weight:700;cursor:pointer;margin-top:6px}
+  .btn-add:disabled{opacity:.5;cursor:not-allowed}
+  .empty{padding:40px;text-align:center;color:var(--muted);grid-column:1/-1}
+  .toast{position:fixed;bottom:24px;right:24px;background:var(--navy);color:#fff;padding:12px 20px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);opacity:0;transform:translateY(20px);transition:.3s;z-index:999}
+  .toast.show{opacity:1;transform:translateY(0)}
+  .toast.error{background:#b91c1c}
+  @media(max-width:900px){.sidebar{transform:translateX(-120%);transition:.3s}.sidebar.open{transform:translateX(0)}.main-content{margin-left:0;padding:16px}}
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a href="dashboard.html" class="sidebar-brand"><h1>KIRANA 2.0</h1><p>Apna Kirana, Apno Ka Bharosa</p></a>
+  <ul class="nav-menu">
+    <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
+    <li><a href="categories.html" class="nav-link active">Categories</a></li>
+    <li><a href="products.html" class="nav-link">Products</a></li>
+    <li><a href="cart.html" class="nav-link">Cart <span id="cartCount">0</span></a></li>
+    <li><a href="my-orders.html" class="nav-link">My Orders</a></li>
+    <li><a href="review.html" class="nav-link">Reviews</a></li>
+    <li><a href="profile.html" class="nav-link">Profile</a></li>
+  </ul>
+  <button class="btn-logout" onclick="KC.logout('../../auth/login.html')">Logout</button>
+</aside>
+
+<main class="main-content">
+  <div class="topbar">
+    <h1>Shop by Category</h1>
+    <div class="search-box"><input id="searchInput" placeholder="Search categories or products..." oninput="renderAll()"></div>
+  </div>
+  <div class="category-grid" id="categoryGrid"></div>
+  <div class="product-grid" id="productGrid"></div>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="../../global/global.js"></script>
+<script>
+let allProducts = [];
+let activeCategory = 'All';
+let session = null;
+
+document.addEventListener('DOMContentLoaded', function () {
+  session = KC.getSession();
+  if (!session || session.role !== 'customer') {
+    window.location.href = '../auth/login.html';
+    return;
+  }
+  allProducts = KC.getProducts();
+  if (typeof KC.updateCartBadge === 'function') KC.updateCartBadge('cartCount');
+  renderCategories();
+  renderProducts();
+});
+
+function categories() {
+  var set = {};
+  allProducts.forEach(function (p) { if (p.category) set[p.category] = true; });
+  return ['All'].concat(Object.keys(set).sort());
+}
+
+function catEmoji(c) {
+  var map = {All:'🛒', Vegetables:'🥬', Fruits:'🍎', Dairy:'🥛', Grains:'🌾', Snacks:'🍪', Beverages:'🥤', Household:'🧴', 'Personal Care':'🧼', Spices:'🌶️', Bakery:'🍞'};
+  return map[c] || '📦';
+}
+
+function renderAll() { renderCategories(); renderProducts(); }
+
+function renderCategories() {
+  var q = (document.getElementById('searchInput').value || '').toLowerCase();
+  var cats = categories().filter(function (c) { return c.toLowerCase().includes(q); });
+  document.getElementById('categoryGrid').innerHTML = cats.map(function (c) {
+    return '<div class="cat-card ' + (activeCategory === c ? 'active' : '') + '" onclick="selectCategory(\'' + c.replace(/'/g, "\\'") + '\')">' +
+      '<div class="emoji">' + catEmoji(c) + '</div><strong>' + c + '</strong></div>';
+  }).join('');
+}
+
+function selectCategory(c) { activeCategory = c; renderCategories(); renderProducts(); }
+
+function renderProducts() {
+  var q = (document.getElementById('searchInput').value || '').toLowerCase();
+  var list = allProducts.filter(function (p) {
+    var catOk = activeCategory === 'All' || p.category === activeCategory;
+    var searchOk = !q || (p.name || '').toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q);
+    return catOk && searchOk;
+  });
+  var grid = document.getElementById('productGrid');
+  if (!list.length) {
+    grid.innerHTML = '<div class="empty">Is category me abhi koi product nahi hai.</div>';
+    return;
+  }
+  grid.innerHTML = list.map(function (p) {
+    return '<div class="product-card">' +
+      '<div class="img">' + (p.img || '📦') + '</div>' +
+      '<h4>' + KC.escapeHTML(p.name) + '</h4>' +
+      '<div style="font-size:.78rem;color:var(--muted)">' + KC.escapeHTML(p.category || '') + '</div>' +
+      '<div class="price">' + KC.formatINR(p.price) + ' / ' + KC.escapeHTML(p.unit || '') + '</div>' +
+      '<div style="font-size:.78rem;color:' + (p.stock > 0 ? '#166534' : '#b91c1c') + '">' +
+        (p.stock > 0 ? 'In stock: ' + p.stock : 'Out of stock') + '</div>' +
+      '<button class="btn-add" ' + (p.stock <= 0 ? 'disabled' : '') + ' onclick="addToCart(\'' + p.id + '\')">Add to Cart</button>' +
+    '</div>';
+  }).join('');
+}
+
+function addToCart(id) {
+  var p = allProducts.find(function (x) { return x.id === id; });
+  if (!p) return;
+  if (p.stock <= 0) { showToast('Out of stock', true); return; }
+  if (typeof KC.addToCart !== 'function') { showToast('Cart module missing', true); return; }
+  var ok = KC.addToCart({ productId: p.id, name: p.name, price: p.price, shopId: p.shopId, quantity: 1 });
+  if (!ok) { showToast('Cart error', true); return; }
+  if (typeof KC.updateCartBadge === 'function') KC.updateCartBadge('cartCount');
+  showToast(p.name + ' cart me add ho gaya');
+}
+
+function showToast(msg, isError) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isError ? ' error' : '');
+  clearTimeout(t._t);
+  t._t = setTimeout(function () { t.className = 'toast'; }, 2000);
+}
+</script>
+</body>
+</html>

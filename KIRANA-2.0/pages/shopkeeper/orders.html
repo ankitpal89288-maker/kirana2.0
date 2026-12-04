@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orders - Kirana 2.0 Shopkeeper</title>
+<link rel="stylesheet" href="../../global/global.css">
+<style>
+  :root{--navy:#183153;--cream:#F5EFE3;--soft-white:#FFFEFA;--terracotta:#B85E3C;--charcoal:#252525;--muted:#777;--line:#e0e0e0;--soft-green:#DDF1E3;--amber:#FFF0C2;--light-red:#F8DEDA;--sidebar-width:280px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--cream);color:var(--charcoal);display:flex;min-height:100vh;overflow-x:hidden}
+  .sidebar{width:var(--sidebar-width);background:var(--navy);color:var(--soft-white);position:fixed;top:16px;left:16px;bottom:16px;border-radius:20px;display:flex;flex-direction:column;padding:24px 16px;z-index:100}
+  .sidebar-brand{color:inherit;text-decoration:none;margin-bottom:24px}
+  .sidebar-brand h1{font-size:1.1rem;letter-spacing:1px}
+  .sidebar-brand p{font-size:.7rem;opacity:.7}
+  .nav-menu{list-style:none;flex:1;display:flex;flex-direction:column;gap:6px}
+  .nav-link{display:block;color:#c9d3e0;text-decoration:none;padding:10px 12px;border-radius:8px;font-size:.88rem}
+  .nav-link:hover,.nav-link.active{background:rgba(255,255,255,.12);color:#fff}
+  .btn-logout{background:transparent;border:1px solid rgba(255,255,255,.25);color:#fff;padding:10px;border-radius:8px;cursor:pointer}
+  .main-content{flex:1;margin-left:calc(var(--sidebar-width) + 32px);padding:16px 24px 40px 0}
+  .topbar{display:flex;align-items:center;gap:14px;margin-bottom:20px;flex-wrap:wrap}
+  .search-box{flex:1;min-width:220px}
+  .search-box input,.filter-select{padding:10px 14px;border:1px solid var(--line);border-radius:999px;background:var(--soft-white);outline:none;width:100%}
+  .filter-select{width:auto;border-radius:8px;padding:10px 14px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:20px}
+  .stat{background:var(--soft-white);border-radius:12px;padding:16px}
+  .stat h3{font-size:1.5rem;color:var(--navy)}
+  .stat p{font-size:.78rem;color:var(--muted)}
+  .table-card{background:var(--soft-white);border-radius:16px;padding:18px;overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:.85rem}
+  th{text-align:left;padding:10px;color:var(--muted);border-bottom:1px solid var(--line);white-space:nowrap;font-size:.78rem;text-transform:uppercase}
+  td{padding:12px 10px;border-bottom:1px solid #f0f0f0;vertical-align:top}
+  .badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.72rem;font-weight:700;text-transform:capitalize}
+  .badge.pending{background:var(--amber);color:#856404}
+  .badge.confirmed{background:#E0E7FF;color:#3730a3}
+  .badge.processing{background:#FEF3C7;color:#92400e}
+  .badge.shipped{background:#DBEAFE;color:#1e40af}
+  .badge.delivered{background:var(--soft-green);color:#166534}
+  .badge.cancelled{background:var(--light-red);color:#b91c1c}
+  .status-select{padding:6px 8px;border-radius:6px;border:1px solid var(--line);font-size:.78rem;background:#fff}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  .items-cell{max-width:260px;font-size:.8rem;color:var(--muted)}
+  .toast{position:fixed;bottom:24px;right:24px;background:var(--navy);color:#fff;padding:12px 20px;border-radius:10px;opacity:0;transform:translateY(20px);transition:.3s;z-index:999}
+  .toast.show{opacity:1;transform:translateY(0)}
+  @media(max-width:900px){.main-content{margin-left:0;padding:16px}.sidebar{transform:translateX(-120%);transition:.3s}.sidebar.open{transform:translateX(0)}}
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a href="dashboard.html" class="sidebar-brand"><h1>KIRANA 2.0</h1><p>Shopkeeper Portal</p></a>
+  <ul class="nav-menu">
+    <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
+    <li><a href="order.html" class="nav-link active">Orders</a></li>
+    <li><a href="products.html" class="nav-link">Products</a></li>
+    <li><a href="inventory.html" class="nav-link">Inventory</a></li>
+    <li><a href="khata.html" class="nav-link">Khata</a></li>
+  </ul>
+  <button class="btn-logout" onclick="KC.logout('../../auth/login.html')">Logout</button>
+</aside>
+
+<main class="main-content">
+  <div class="topbar">
+    <div class="search-box"><input id="orderSearch" placeholder="Search order ID / customer / product..." oninput="renderOrders()"></div>
+    <select id="statusFilter" class="filter-select" onchange="renderOrders()">
+      <option value="">All Status</option>
+      <option value="pending">Pending</option>
+      <option value="confirmed">Confirmed</option>
+      <option value="processing">Processing</option>
+      <option value="shipped">Shipped / Ready</option>
+      <option value="delivered">Delivered</option>
+      <option value="cancelled">Cancelled</option>
+    </select>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="table-card">
+    <table>
+      <thead>
+        <tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Date</th><th>Status</th><th>Action</th></tr>
+      </thead>
+      <tbody id="ordersBody"></tbody>
+    </table>
+  </div>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="../../global/global.js"></script>
+<script>
+var session = null;
+var shopOrders = [];
+
+document.addEventListener('DOMContentLoaded', function () {
+  session = KC.getSession();
+  if (!session || session.role !== 'shopkeeper') {
+    window.location.href = '../auth/login.html';
+    return;
+  }
+  loadOrders();
+});
+
+function currentShopId() {
+  return session.shopId || session.userId;
+}
+
+function loadOrders() {
+  shopOrders = KC.getShopOrders(currentShopId());
+  renderStats();
+  renderOrders();
+}
+
+function renderStats() {
+  var total = shopOrders.length;
+  var pending = shopOrders.filter(function (o) { return o.status === 'pending'; }).length;
+  var delivered = shopOrders.filter(function (o) { return o.status === 'delivered'; }).length;
+  var sales = shopOrders.filter(function (o) { return o.status !== 'cancelled'; })
+                        .reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+  document.getElementById('stats').innerHTML =
+    '<div class="stat"><h3>' + total + '</h3><p>Total Orders</p></div>' +
+    '<div class="stat"><h3>' + pending + '</h3><p>Pending</p></div>' +
+    '<div class="stat"><h3>' + delivered + '</h3><p>Delivered</p></div>' +
+    '<div class="stat"><h3>' + KC.formatINR(sales) + '</h3><p>Total Sales</p></div>';
+}
+
+function statusBadge(s) {
+  s = s || 'pending';
+  return '<span class="badge ' + s + '">' + s + '</span>';
+}
+
+function renderOrders() {
+  var q = (document.getElementById('orderSearch').value || '').toLowerCase();
+  var filter = document.getElementById('statusFilter').value;
+  var list = shopOrders.filter(function (o) {
+    var text = (o.id + ' ' + (o.customerName || '') + ' ' + (o.items || []).map(function (i) { return i.name; }).join(' ')).toLowerCase();
+    return (!q || text.indexOf(q) !== -1) && (!filter || o.status === filter);
+  }).sort(function (a, b) { return new Date(b.date) - new Date(a.date); });
+
+  var body = document.getElementById('ordersBody');
+  if (!list.length) {
+    body.innerHTML = '<tr><td colspan="8"><div class="empty">Koi order nahi mila.</div></td></tr>';
+    return;
+  }
+
+  body.innerHTML = list.map(function (o) {
+    var itemsText = (o.items || []).map(function (i) { return KC.escapeHTML(i.name) + ' × ' + i.quantity; }).join('<br>');
+    var statuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
+    return '<tr>' +
+      '<td><strong>' + KC.escapeHTML(o.id) + '</strong></td>' +
+      '<td>' + KC.escapeHTML(o.customerName || '-') + '<div style="font-size:.75rem;color:var(--muted)">' + KC.escapeHTML(o.customerPhone || '') + '</div></td>' +
+      '<td class="items-cell">' + itemsText + '</td>' +
+      '<td><strong>' + KC.formatINR(o.total || 0) + '</strong></td>' +
+      '<td>' + KC.escapeHTML(o.paymentMethod || '-') + '<div style="font-size:.72rem;color:' + (o.paymentStatus === 'paid' ? '#166534' : '#92400e') + '">' + (o.paymentStatus || 'pending') + '</div></td>' +
+      '<td>' + KC.formatDate(o.date) + '</td>' +
+      '<td>' + statusBadge(o.status) + '</td>' +
+      '<td><select class="status-select" onchange="updateStatus(\'' + o.id + '\', this.value)">' +
+        statuses.map(function (s) {
+          return '<option value="' + s + '"' + (o.status === s ? ' selected' : '') + '>' + s + '</option>';
+        }).join('') +
+      '</select></td>' +
+    '</tr>';
+  }).join('');
+}
+
+function updateStatus(orderId, newStatus) {
+  var orders = KC.getOrders();
+  var order = orders.find(function (o) { return o.id === orderId; });
+  if (!order) return;
+  order.status = newStatus;
+  order.updatedAt = new Date().toISOString();
+  if (newStatus === 'delivered' && order.paymentMethod === 'Pay at Shop') {
+    order.paymentStatus = 'paid';
+  }
+  KC.saveOrders(orders);
+  showToast('Order ' + orderId + ' → ' + newStatus);
+  loadOrders();
+}
+
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show';
+  clearTimeout(t._t);
+  t._t = setTimeout(function () { t.className = 'toast'; }, 2200);
+}
+</script>
+</body>
+</html>

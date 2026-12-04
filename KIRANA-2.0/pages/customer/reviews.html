@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reviews - Kirana 2.0</title>
+<link rel="stylesheet" href="../../global/global.css">
+<style>
+  :root{--navy:#183153;--cream:#F5EFE3;--soft-white:#FFFEFA;--terracotta:#B85E3C;--charcoal:#252525;--muted:#777;--line:#e0e0e0;--gold:#EAB308;--sidebar-width:280px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--cream);color:var(--charcoal);display:flex;min-height:100vh;overflow-x:hidden}
+  .sidebar{width:var(--sidebar-width);background:var(--navy);color:var(--soft-white);position:fixed;top:16px;left:16px;bottom:16px;border-radius:20px;display:flex;flex-direction:column;padding:24px 16px;z-index:100}
+  .sidebar-brand{color:inherit;text-decoration:none;margin-bottom:24px}
+  .sidebar-brand h1{font-size:1.1rem;letter-spacing:1px}
+  .sidebar-brand p{font-size:.7rem;opacity:.7}
+  .nav-menu{list-style:none;flex:1;display:flex;flex-direction:column;gap:6px}
+  .nav-link{display:block;color:#c9d3e0;text-decoration:none;padding:10px 12px;border-radius:8px;font-size:.88rem}
+  .nav-link:hover,.nav-link.active{background:rgba(255,255,255,.12);color:#fff}
+  .btn-logout{background:transparent;border:1px solid rgba(255,255,255,.25);color:#fff;padding:10px;border-radius:8px;cursor:pointer}
+  .main-content{flex:1;margin-left:calc(var(--sidebar-width) + 32px);padding:16px 24px 40px 0}
+  .card{background:var(--soft-white);border-radius:16px;padding:22px;margin-bottom:18px}
+  .card h3{color:var(--navy);margin-bottom:14px;font-size:1rem}
+  .product-row{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .product-row:last-child{border-bottom:none}
+  .product-row .emoji{font-size:1.8rem}
+  .stars{display:flex;gap:4px;margin:8px 0}
+  .star{font-size:1.6rem;cursor:pointer;color:#ccc;transition:.15s}
+  .star.active{color:var(--gold)}
+  textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;resize:vertical;font-family:inherit}
+  .btn{background:var(--navy);color:white;border:none;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .review-item{background:var(--cream);border-radius:10px;padding:12px;margin-bottom:10px}
+  .review-item .meta{font-size:.78rem;color:var(--muted);margin-bottom:4px}
+  .empty{padding:30px;text-align:center;color:var(--muted)}
+  .toast{position:fixed;bottom:24px;right:24px;background:var(--navy);color:#fff;padding:12px 20px;border-radius:10px;opacity:0;transform:translateY(20px);transition:.3s;z-index:999}
+  .toast.show{opacity:1;transform:translateY(0)}
+  @media(max-width:900px){.main-content{margin-left:0;padding:16px}.sidebar{transform:translateX(-120%);transition:.3s}.sidebar.open{transform:translateX(0)}}
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a href="dashboard.html" class="sidebar-brand"><h1>KIRANA 2.0</h1><p>Apna Kirana, Apno Ka Bharosa</p></a>
+  <ul class="nav-menu">
+    <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
+    <li><a href="categories.html" class="nav-link">Categories</a></li>
+    <li><a href="cart.html" class="nav-link">Cart</a></li>
+    <li><a href="my-orders.html" class="nav-link">My Orders</a></li>
+    <li><a href="review.html" class="nav-link active">Reviews</a></li>
+    <li><a href="profile.html" class="nav-link">Profile</a></li>
+  </ul>
+  <button class="btn-logout" onclick="KC.logout('../../auth/login.html')">Logout</button>
+</aside>
+
+<main class="main-content">
+  <div class="card">
+    <h3>Review Purchased Products</h3>
+    <div id="purchasedList"></div>
+  </div>
+  <div class="card">
+    <h3>Write a Review</h3>
+    <div id="reviewForm" class="empty">Upar se koi product select karo.</div>
+  </div>
+  <div class="card">
+    <h3>All Existing Reviews</h3>
+    <div id="reviewList"></div>
+  </div>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="../../global/global.js"></script>
+<script>
+let session = null, myOrders = [], selectedProduct = null, selectedRating = 0;
+
+document.addEventListener('DOMContentLoaded', function () {
+  session = KC.getSession();
+  if (!session || session.role !== 'customer') { window.location.href = '../auth/login.html'; return; }
+  myOrders = KC.getCustomerOrders(session.userId).filter(function (o) { return o.status === 'delivered'; });
+  renderPurchased();
+  renderReviews();
+});
+
+function purchasedProducts() {
+  var map = {};
+  myOrders.forEach(function (o) { (o.items || []).forEach(function (i) { map[i.productId] = i; }); });
+  return Object.keys(map).map(function (id) { return map[id]; });
+}
+
+function renderPurchased() {
+  var list = purchasedProducts();
+  var el = document.getElementById('purchasedList');
+  if (!list.length) {
+    el.innerHTML = '<div class="empty">Abhi koi delivered order nahi hai. Deliver hone ke baad review kar sakte ho.</div>';
+    return;
+  }
+  el.innerHTML = list.map(function (p) {
+    var reviewed = KC.hasReviewed(p.productId, session.userId);
+    return '<div class="product-row"><div class="emoji">📦</div><div style="flex:1"><strong>' + KC.escapeHTML(p.name) + '</strong>' +
+      (reviewed ? '<div style="font-size:.8rem;color:#166534">Already reviewed ✓</div>' : '') +
+      '</div><button class="btn" ' + (reviewed ? 'disabled' : '') + ' onclick="openForm(\'' + p.productId + '\')">' +
+      (reviewed ? 'Reviewed' : 'Review') + '</button></div>';
+  }).join('');
+}
+
+function openForm(productId) {
+  var p = KC.getProducts().find(function (x) { return x.id === productId; });
+  if (!p) return;
+  selectedProduct = p; selectedRating = 0;
+  var box = document.getElementById('reviewForm');
+  box.className = '';
+  box.innerHTML =
+    '<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">' +
+      '<div style="font-size:2rem">' + (p.img || '📦') + '</div>' +
+      '<strong>' + KC.escapeHTML(p.name) + '</strong></div>' +
+    '<div class="stars" id="stars">' +
+      [1,2,3,4,5].map(function (n) { return '<span class="star" onclick="setRating(' + n + ')">★</span>'; }).join('') +
+    '</div>' +
+    '<textarea id="reviewComment" rows="3" placeholder="Apna feedback likho..."></textarea>' +
+    '<button class="btn" style="margin-top:10px" onclick="submitReview()">Submit Review</button>';
+}
+
+function setRating(n) {
+  selectedRating = n;
+  document.querySelectorAll('#stars .star').forEach(function (s, idx) { s.classList.toggle('active', idx < n); });
+}
+
+function submitReview() {
+  if (!selectedProduct) return;
+  if (!selectedRating) { showToast('Star rating select karo.'); return; }
+  var comment = document.getElementById('reviewComment').value.trim();
+  var currentUser = (KC.get('kc_users', []) || []).find(function (u) { return u.id === session.userId; });
+  var ok = KC.addReview({
+    id: 'rev_' + Date.now(),
+    productId: selectedProduct.id,
+    shopId: selectedProduct.shopId,
+    customerId: session.userId,
+    customerName: currentUser ? currentUser.name : (session.name || 'Customer'),
+    rating: selectedRating,
+    comment: comment,
+    date: new Date().toISOString()
+  });
+  if (!ok) { showToast('Aap is product ko already review kar chuke ho.'); return; }
+  showToast('Review submit ho gaya ✓');
+  selectedProduct = null; selectedRating = 0;
+  renderPurchased(); renderReviews();
+  var box = document.getElementById('reviewForm');
+  box.className = 'empty';
+  box.textContent = 'Review submit ho gaya. Naya review karne ke liye upar se product select karo.';
+}
+
+function renderReviews() {
+  var all = KC.getReviews();
+  var el = document.getElementById('reviewList');
+  if (!all.length) { el.innerHTML = '<div class="empty">Abhi koi review nahi hai.</div>'; return; }
+  el.innerHTML = all.slice().reverse().map(function (r) {
+    var p = KC.getProducts().find(function (x) { return x.id === r.productId; });
+    return '<div class="review-item">' +
+      '<div class="meta">' + (p ? KC.escapeHTML(p.name) : 'Product') + ' • ' + KC.escapeHTML(r.customerName) + ' • ' + KC.formatDate(r.date) + '</div>' +
+      '<div style="color:var(--gold)">' + '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating) + '</div>' +
+      (r.comment ? '<div style="font-size:.88rem;margin-top:4px">' + KC.escapeHTML(r.comment) + '</div>' : '') +
+    '</div>';
+  }).join('');
+}
+
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show';
+  clearTimeout(t._t);
+  t._t = setTimeout(function () { t.className = 'toast'; }, 2200);
+}
+</script>
+</body>
+</html>
